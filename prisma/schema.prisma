@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  role      String   @default("student")
+  verified  Boolean  @default(false)
+  preferredLanguage String?
+  timeZone String @default("UTC")
+  taskReminders Boolean @default(true)
+  sessions  Session[]
+  tokens    AuthToken[]
+  grants    AccessGrant[]
+  tasks     PersonalTask[]
+  notifications Notification[]
+  reviewAssignments ReviewAssignment[]
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  courseId  String
+  lessonId  String?
+  label     String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model PersonalTask {
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  notes       String
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, completedAt, dueAt])
+}
+
+model Session {
+  digest    String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model AuthToken {
+  digest    String   @id
+  userId    String
+  purpose   String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, purpose])
+}
+
+model RateBucket {
+  key   String @id
+  count Int    @default(1)
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  draft       Json
+  live        Json?
+  updatedAt   DateTime @updatedAt
+  grants      AccessGrant[]
+  reviewers   ReviewAssignment[]
+}
+
+model ReviewAssignment {
+  userId   String
+  courseId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@id([userId, courseId])
+  @@index([courseId])
+}
+
+model AccessGrant {
+  userId    String
+  courseId  String
+  source    String
+  expiresAt DateTime?
+  revoked   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@id([userId, courseId, source])
+  @@index([courseId])
+}
+
+model ModuleUnlock {
+  userId   String
+  courseId String
+  moduleId String
+  source   String
+  @@id([userId, courseId, moduleId, source])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  details   Json
+  createdAt DateTime @default(now())
+}
+
+model LessonProgress {
+  userId   String
+  courseId String
+  lessonId String
+  doneAt   DateTime @default(now())
+  @@id([userId, courseId, lessonId])
+}
+
+model MediaAsset {
+  id       String @id @default(cuid())
+  courseId String
+  kind     String
+  contents Bytes
+  @@index([courseId])
+}
+
+model Attempt {
+  id        String   @id @default(cuid())
+  requestId String
+  userId    String
+  courseId  String
+  lessonId  String
+  version   String
+  answer    Json
+  passed    Boolean
+  createdAt DateTime @default(now())
+  @@unique([userId, courseId, lessonId, requestId])
+  @@index([userId, courseId, lessonId, version])
+}
+
+model ChatThread {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  lessonId  String
+  messages  Json
+  revision  Int      @default(0)
+  updatedAt DateTime @updatedAt
+  @@index([userId, courseId, lessonId])
+}
+
+model AiSettings {
+  id                  Int      @id
+  chatEnabled         Boolean  @default(true)
+  chatModel           String
+  chatInstructions    String
+  gradingEnabled      Boolean  @default(false)
+  gradingModel        String
+  gradingInstructions String
+  updatedAt           DateTime @updatedAt
+}
+
+model PracticeDraft {
+  userId   String
+  courseId String
+  lessonId String
+  version  String
+  text     String
+  @@id([userId, courseId, lessonId, version])
+}
+
+model PracticeSubmission {
+  id         String   @id @default(cuid())
+  userId     String
+  courseId   String
+  lessonId   String
+  requestId  String
+  version    String
+  rubric     Json
+  text       String
+  scores     Json?
+  comment    String?
+  passed     Boolean?
+  aiDraft    Json?
+  createdAt  DateTime @default(now())
+  @@unique([userId, courseId, lessonId, requestId])
+  @@index([userId, courseId, lessonId, version])
+  @@index([courseId, passed, createdAt])
+}

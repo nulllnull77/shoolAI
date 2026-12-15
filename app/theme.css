@@ -1,0 +1,38 @@
+:root {
+  --blue: #3d81ff;
+  --ink: #101e37;
+  --muted: #435574;
+  --line: #d9e4f6;
+  --accent: #174db9;
+  --soft: #eaf2ff;
+  --bg: #f7faff;
+}
+
+body { background: linear-gradient(180deg, #fff 0, var(--bg) 28rem); }
+.brand span { background: var(--blue); color: #081b40; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline-color: var(--blue); }
+.catalog-flow { display: grid; gap: 1.6rem; }
+.catalog-flow > .button { justify-self: start; }
+.hero {
+  margin: 0;
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 95% 0%, #c7deff 0%, transparent 52%), linear-gradient(130deg, #fff, #e9f2ff);
+}
+.hero h1 { max-width: 14ch; }
+.hero .eyebrow { border-left: 4px solid var(--blue); padding-left: .55rem; }
+.hero p { font-size: 1.06rem; }
+.course-card { padding: 0; overflow: hidden; transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease; }
+.course-cover { aspect-ratio: 1440 / 1024; display: grid; place-items: center; overflow: hidden; background: repeating-linear-gradient(135deg, transparent 0 24px, #ffffff50 24px 25px), linear-gradient(125deg, #eaf3ff, #93baff); }
+.course-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.course-cover > span { color: #163d87; font-size: clamp(2rem, 7vw, 4rem); font-weight: 800; letter-spacing: -.075em; }
+.course-card-copy { padding: 1.1rem; }
+.course-card h3 { margin: .35rem 0; }
+.course-card p { white-space: pre-wrap; margin: 0 0 .75rem; }
+.builder-cover { display: block; width: min(100%, 20rem); height: auto; border-radius: .6rem; }
+input:not([type=checkbox],[type=radio]), textarea, select { border-color: #9eb0cd; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero { animation: enter-panel 240ms ease-out both; }
+  @keyframes enter-panel { from { opacity: .65; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  @media (hover: hover) { .course-card:hover { transform: translateY(-3px); border-color: var(--blue); box-shadow: 0 10px 24px #133b8020; } }
+}
+@media (prefers-reduced-motion: reduce) { .course-card { transition: none; } }
