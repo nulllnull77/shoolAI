@@ -68,6 +68,7 @@ export async function account(form: FormData) {
     return notice(path, consumed ? 'ready' : 'invalid');
   }
   if (!emailSchema.safeParse(email).success || !['login','register','forgot'].includes(action)) return notice(path, 'invalid');
+  if (action === 'register' && process.env.NODE_ENV === 'production' && (!process.env.RESEND_API_KEY || !process.env.AUTH_FROM_EMAIL)) return notice(path, 'mail-unconfigured');
   if (!(await withinLimit('auth-global', action, 90, 60_000)) || !(await withinLimit('auth', `${action}:${email}`, 5, 15 * 60_000))) return notice(path, 'slow');
   const user = await db.user.findUnique({ where: { email } });
   if (action === 'login') {

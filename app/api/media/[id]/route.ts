@@ -3,11 +3,23 @@ import { origin, viewer } from '@/lib/auth';
 import { courseSchema, identifier } from '@/lib/course';
 import { db } from '@/lib/db';
 import sharp from 'sharp';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 type Context = { params: Promise<{ id: string }> };
 const noCache = { 'Cache-Control': 'private, no-store' };
 const missing = () => new Response(null, { status: 404, headers: noCache });
 const maxSize = 16 * 1024 * 1024;
+const externalMedia = process.env.MEDIA_DIR ? path.resolve(process.env.MEDIA_DIR) : '';
+const safeKey = (id: string) => identifier.parse(id);
+const mediaPath = (id: string) => path.join(externalMedia, safeKey(id));
+async function readMedia(id: string) {
+  if (externalMedia) {
+    const file = await readFile(mediaPath(id)).catch(()=>null);
+    if (file) return file;
+  }
+  return (await db.mediaAsset.findUnique({where:{id},select:{contents:true}}))?.contents ?? null;
+}
 
 export async function POST(request: Request, { params }: Context) {
   const user = await viewer();
@@ -32,7 +44,11 @@ export async function POST(request: Request, { params }: Context) {
   }
   const valid = kind === 'cover' || (kind === 'pdf' ? file.type === 'application/pdf' && bytes.subarray(0, 5).toString() === '%PDF-' : file.type === 'video/mp4' && bytes.subarray(4, 8).toString() === 'ftyp');
   if (!valid) return new Response(null, { status: 415 });
-  const asset = await db.mediaAsset.create({ data: { courseId: id, kind, contents: bytes }, select: { id: true } });
+  const asset = await db.mediaAsset.create({ data: { courseId: id, kind, contents: externalMedia ? Buffer.alloc(0) : bytes }, select: { id: true } });
+  if (externalMedia) {
+    try { await mkdir(externalMedia,{recursive:true,mode:0o750}); await writeFile(mediaPath(asset.id),bytes,{flag:'wx',mode:0o640}); }
+    catch { await db.mediaAsset.delete({where:{id:asset.id}}); return new Response(null,{status:500}); }
+  }
   return Response.json(asset, { status: 201, headers: noCache });
 }
 
@@ -48,8 +64,8 @@ export async function GET(request: Request, { params }: Context) {
       const published = courseSchema.safeParse(row?.live);
       if (!published.success || (published.data.cover !== id && !published.data.modules.some(module=>module.lessons.some(lesson=>lesson.cover===id)))) return missing();
     }
-    const asset = await db.mediaAsset.findUnique({where:{id},select:{contents:true}});
-    return asset ? new Response(asset.contents,{headers:{...noCache,'Content-Type':'image/webp'}}) : missing();
+    const asset = await readMedia(id);
+    return asset ? new Response(asset,{headers:{...noCache,'Content-Type':'image/webp'}}) : missing();
   }
   if (!user?.verified) return missing();
   if (!staff) {
@@ -57,9 +73,9 @@ export async function GET(request: Request, { params }: Context) {
     const state = course && await learningState(user.id, meta.courseId, course);
     if (!state || !course?.modules.some(m => state.open.has(m.id) && m.lessons.some(l => l.video === id || l.pdf === id))) return missing();
   }
-  const asset = await db.mediaAsset.findUnique({ where: { id }, select: { contents: true } });
-  if (!asset) return missing();
-  const bytes = asset.contents, size = bytes.length;
+  const contents = await readMedia(id);
+  if (!contents) return missing();
+  const bytes = contents, size = bytes.length;
   const headers: Record<string,string> = { ...noCache, 'Content-Type': meta.kind === 'video' ? 'video/mp4' : 'application/pdf', 'Accept-Ranges': 'bytes', 'Content-Disposition': meta.kind === 'pdf' ? 'attachment; filename="lesson.pdf"' : 'inline' };
   const range = request.headers.get('range');
   if (!range) return new Response(bytes, { headers: { ...headers, 'Content-Length': String(size) } });
