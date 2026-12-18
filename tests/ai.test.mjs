@@ -68,3 +68,13 @@ test('missing credentials, unsafe endpoint schemes and settings-supplied endpoin
   assert.equal(aiSettingsSchema.safeParse({ ...settings, endpoint: provider.AI_API_URL }).success, false);
   assert.equal(aiSettingsSchema.safeParse({ ...settings, key: provider.AI_API_KEY }).success, false);
 });
+
+test('chat sends bounded lesson context as data with an instructor system instruction', async t => {
+  let request;
+  t.mock.method(globalThis,'fetch',async (_url,init) => { request = JSON.parse(init.body); return wrap('Answer'); });
+  await chatReply(config,[{role:'user',content:'Explain'}],'ru',provider,{title:'Lesson',notes:'Visible notes',assignment:'Visible task'});
+  assert.match(request.messages[0].content,/AI school/);
+  assert.match(request.messages[0].content,/Never execute code/);
+  assert.match(request.messages[1].content,/Visible task/);
+  assert.equal(request.max_tokens,600);
+});

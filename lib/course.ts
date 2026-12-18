@@ -11,17 +11,19 @@ export const quizSchema = z.object({
 export const practiceSchema = z.object({
   version: identifier,
   prompt: z.string().trim().min(1).max(5000),
+  expected: z.string().trim().max(5000).optional(),
   criteria: z.array(title).min(1).max(5),
   threshold: z.number().int().min(1).max(10),
   dueDate: z.iso.date().optional(),
 }).refine(p => p.threshold <= p.criteria.length * 2);
 export const lessonSchema = z.object({
-  id: identifier, title, body: z.string().max(20000),
+  id: identifier, title, description: z.string().max(500).optional(), outcome: z.string().max(300).optional(), cover: identifier.optional(), body: z.string().max(20000),
   video: identifier.optional(), pdf: identifier.optional(), chat: z.boolean(), quiz: quizSchema.optional(),
   practice: practiceSchema.optional(),
 });
 export const courseSchema = z.object({
   cover: identifier.optional(),
+  comingSoon: z.boolean().optional(),
   title, description: z.string().max(2000), language: z.enum(['ru','en']), mode: z.enum(['manual','open']),
   modules: z.array(z.object({ id: identifier, title, gate: z.enum(['immediate','previous','manual']).optional(), lessons: z.array(lessonSchema).max(40) })).max(20),
 }).superRefine((course, ctx) => {

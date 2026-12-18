@@ -1,6 +1,6 @@
 import { learningState, liveCourse } from '@/lib/access';
 import { origin, viewer } from '@/lib/auth';
-import { identifier } from '@/lib/course';
+import { courseSchema, identifier } from '@/lib/course';
 import { db } from '@/lib/db';
 import sharp from 'sharp';
 
@@ -43,7 +43,11 @@ export async function GET(request: Request, { params }: Context) {
   if (!meta) return missing();
   const staff = user?.verified && ['admin','editor'].includes(user.role);
   if (meta.kind === 'cover') {
-    if (!staff && (await liveCourse(meta.courseId))?.cover !== id) return missing();
+    if (!staff) {
+      const row = await db.course.findUnique({where:{id:meta.courseId},select:{live:true}});
+      const published = courseSchema.safeParse(row?.live);
+      if (!published.success || (published.data.cover !== id && !published.data.modules.some(module=>module.lessons.some(lesson=>lesson.cover===id)))) return missing();
+    }
     const asset = await db.mediaAsset.findUnique({where:{id},select:{contents:true}});
     return asset ? new Response(asset.contents,{headers:{...noCache,'Content-Type':'image/webp'}}) : missing();
   }

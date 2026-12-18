@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { activeGrant, learningState, liveCourse } from '@/lib/access';
 import { digest, endSession, origin, sessionCookie, startSession, token, viewer, withinLimit } from '@/lib/auth';
@@ -12,6 +13,8 @@ import { courseSchema, findLesson, identifier, isPublishedContent, matchesAnswer
 import { completeIfReady } from '@/lib/progress';
 import { parseTaskDeadline } from '@/lib/tasks';
 import { timeZones } from '@/lib/profile';
+import { aiAvailability, aiLimit, draftGrade } from '@/lib/ai';
+import { getAiSettings, inferenceSettings } from '@/lib/ai-settings';
 
 const emailSchema = z.email().max(254);
 const passwordSchema = z.string().min(12).max(128);
@@ -95,24 +98,38 @@ export async function saveCourse(form: FormData) {
   const content = result.data;
   for (const module of content.modules) for (const lesson of module.lessons) {
     if (lesson.practice) {
-      const { prompt, criteria, threshold } = lesson.practice;
-      lesson.practice.version = digest(JSON.stringify({ prompt, criteria, threshold }));
+      const { prompt, criteria, threshold, expected } = lesson.practice;
+      lesson.practice.version = digest(JSON.stringify({ prompt, criteria, threshold, ...(expected ? {expected} : {}) }));
     }
   }
   const publish = read(form, 'action') === 'publish';
+  const announce = read(form, 'action') === 'announce';
   if (publish && !isPublishedContent(content)) return notice(path, 'invalid');
-  const assets = content.modules.flatMap(m => m.lessons.flatMap(l => ([['video',l.video],['pdf',l.pdf]] as const).filter(([, key]) => key)));
+  if (publish) content.comingSoon = false;
+  if (announce) content.comingSoon = true;
+  const assets = content.modules.flatMap(m => m.lessons.flatMap(l => ([['video',l.video],['pdf',l.pdf],['cover',l.cover]] as const).filter(([, key]) => key)));
   if (content.cover && (!id || !await db.mediaAsset.findFirst({where:{id:content.cover,courseId:id,kind:'cover'},select:{id:true}}))) return notice(path,'invalid');
   for (const [kind, key] of assets) {
     if (!id || !await db.mediaAsset.findFirst({ where: { id: key, courseId: id, kind }, select: { id: true } })) return notice(path, 'invalid');
   }
   const row = await db.$transaction(async tx => {
-    const data = { draft: content, ...(publish ? { live: content } : {}) };
+    const data = { draft: content, ...(publish || announce ? { live: content } : {}) };
     const saved = id ? await tx.course.update({ where: { id: identifier.parse(id) }, data }) : await tx.course.create({ data });
     if (publish) await tx.auditEvent.create({ data: { actorId: user.id, action: 'publish', details: { courseId: saved.id } } });
     return saved;
   });
   return notice(`${path}?course=${row.id}`, 'saved');
+}
+
+export async function archiveCourse(form: FormData) {
+  const user = await requireUser('admin');
+  const id = validId(form,'id');
+  const path = `/${lang(form)}/admin`;
+  await db.$transaction(async tx => {
+    await tx.course.update({where:{id},data:{live:Prisma.DbNull}});
+    await tx.auditEvent.create({data:{actorId:user.id,action:'archive-course',details:{courseId:id}}});
+  });
+  return notice(path,'saved');
 }
 
 export async function changeAccess(form: FormData) {
@@ -222,6 +239,16 @@ export async function savePractice(form: FormData) {
     await tx.practiceDraft.deleteMany({ where: versioned });
     return 'submitted';
   });
+  if (submit && status === 'submitted') {
+    const item = await db.practiceSubmission.findUnique({where:{userId_courseId_lessonId_requestId:{...key,requestId}}});
+    const config = inferenceSettings(await getAiSettings(),'grading');
+    if (item && item.passed === null && item.aiDraft === null && aiAvailability(config) === 'provider' && await withinLimit('auto-grade-day',user.id,aiLimit(process.env.AI_DAILY_GRADES,20),86400_000) && await withinLimit('ai-grade-global','all',aiLimit(process.env.AI_GLOBAL_DAILY_GRADES,100),86400_000)) {
+      try {
+        const draft = await draftGrade(config,{prompt:practice.prompt,criteria:practice.criteria,text:item.text,expected:practice.expected},lang(form));
+        await db.practiceSubmission.updateMany({where:{id:item.id,passed:null,aiDraft:{equals:Prisma.DbNull}},data:{aiDraft:draft}});
+      } catch { /* Submission stays available for manual review. */ }
+    }
+  }
   return notice(path,status);
 }
 

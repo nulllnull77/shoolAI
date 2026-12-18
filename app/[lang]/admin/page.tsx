@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { changeAccess, changeModuleAccess, changeReviewer } from '@/app/actions';
+import { archiveCourse, changeAccess, changeModuleAccess, changeReviewer } from '@/app/actions';
 import { viewer } from '@/lib/auth';
 import { courseSchema } from '@/lib/course';
 import { db } from '@/lib/db';
@@ -25,6 +25,7 @@ export default async function Admin({ params, searchParams }: {params: Promise<{
     <div className="stack">
     {selected && user.role === 'admin' && published.success && <CourseSummary courseId={selected.id} course={published.data} lang={lang}/>}
     <Builder key={selected?.updatedAt.toISOString() ?? 'new'} id={selected?.id} initial={current.success ? current.data : undefined} lang={lang}/>
+    {selected && user.role === 'admin' && <form action={archiveCourse} className="panel"><input type="hidden" name="lang" value={lang}/><input type="hidden" name="id" value={selected.id}/><p>{t(lang,'Удалить из каталога: курс станет недоступен, история учеников сохранится.','Remove from catalog: access ends, student history is retained.')}</p><label><input type="checkbox" required/>{t(lang,'Подтверждаю удаление курса из каталога','Confirm removal from catalog')}</label><button className="secondary">{t(lang,'Удалить курс','Remove course')}</button></form>}
     {selected && user.role === 'admin' && <section className="panel"><h2>{t(lang,'Доступ учеников','Student access')}</h2>
       <form action={changeAccess} className="stack"><input type="hidden" name="lang" value={lang}/><input type="hidden" name="course" value={selected.id}/>
         <label>{t(lang,'Email ученика','Student email')}<input name="email" type="email" required/></label>

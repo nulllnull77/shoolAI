@@ -36,7 +36,7 @@ export async function generateAiGrade(_: Status, form: FormData): Promise<Status
 
   const lang = form.get('lang') === 'ru' ? 'ru' : 'en';
   let draft: Awaited<ReturnType<typeof draftGrade>>;
-  try { draft = await draftGrade(config, { prompt: rubric.data.prompt, criteria: rubric.data.criteria, text: item.text }, lang); }
+  try { draft = await draftGrade(config, { prompt: rubric.data.prompt, criteria: rubric.data.criteria, text: item.text, expected: rubric.data.expected }, lang); }
   catch { return 'failed'; }
 
   // The provider call is outside the transaction. Recheck access and pending state before saving.

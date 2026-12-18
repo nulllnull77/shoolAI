@@ -8,7 +8,7 @@ export function activeGrant(userId: string, courseId: string, client: Pick<Prism
 export async function liveCourse(courseId: string) {
   const row = await db.course.findUnique({ where: { id: courseId }, select: { live: true } });
   const result = courseSchema.safeParse(row?.live);
-  return result.success ? result.data : null;
+  return result.success && !result.data.comingSoon ? result.data : null;
 }
 
 export async function rememberEarnedModules(client: Pick<Prisma.TransactionClient, 'moduleUnlock' | 'notification' | 'accessGrant'>, key: {userId:string;courseId:string}, course: CourseContent, done: ReadonlySet<string>) {

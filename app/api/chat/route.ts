@@ -7,7 +7,7 @@ import { identifier } from '@/lib/course';
 import { db } from '@/lib/db';
 
 const scope = z.object({ course: identifier, lesson: identifier });
-const send = scope.extend({ id: identifier.optional(), text: z.string().trim().min(1).max(4000), lang: z.enum(['ru','en']) });
+const send = scope.extend({ id: identifier.optional(), text: z.string().trim().min(1).max(2000), lang: z.enum(['ru','en']) }).strict();
 const message = z.object({ role: z.enum(['user','assistant']), content: z.string().max(8000) });
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const fail = (status: number) => json({ error: status }, status);
@@ -41,10 +41,29 @@ export async function POST(request: Request) {
   if (!origin || request.headers.get('origin') !== origin || !user?.verified) return fail(404);
   const length = Number(request.headers.get('content-length'));
   if (!Number.isSafeInteger(length) || length < 1 || length > 26000) return fail(413);
-  const input = send.safeParse(await request.json().catch(() => null));
+  const reader = request.body?.getReader();
+  if (!reader) return fail(400);
+  let size = 0, body = '';
+  const decoder = new TextDecoder();
+  try {
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 26000) { await reader.cancel(); return fail(413); }
+      body += decoder.decode(value,{stream:true});
+    }
+    body += decoder.decode();
+  } finally { reader.releaseLock(); }
+  let payload: unknown;
+  try { payload = JSON.parse(body); } catch { return fail(400); }
+  const input = send.safeParse(payload);
   if (!input.success) return fail(400);
   const { course, lesson, id, text, lang } = input.data;
   if (!await canChat(user.id, course, lesson)) return fail(404);
+  const published = await liveCourse(course);
+  const lessonData = published?.modules.flatMap(module => module.lessons).find(item => item.id === lesson);
+  if (!lessonData) return fail(404);
   const where = { userId: user.id, courseId: course, lessonId: lesson };
   const thread = id ? await db.chatThread.findFirst({ where: { ...where, id } }) : null;
   if (id && !thread) return fail(404);
@@ -59,7 +78,7 @@ export async function POST(request: Request) {
   const messages: z.infer<typeof message>[] = [...history, { role: 'user', content: text }];
   let output: string;
   try {
-    output = await chatReply(config, messages, lang);
+    output = await chatReply(config, messages, lang, process.env, {title:lessonData.title, notes:lessonData.body.slice(0,4000), assignment:lessonData.practice?.prompt.slice(0,2000) ?? ''});
   } catch { return fail(503); }
   if (!await canChat(user.id, course, lesson)) return fail(404);
   const saved = [...messages, { role: 'assistant', content: output }].slice(-24);

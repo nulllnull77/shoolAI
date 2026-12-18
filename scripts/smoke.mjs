@@ -7,7 +7,7 @@ import { hashPassword } from '../lib/password.mjs';
 
 const origin = 'http://127.0.0.1:3010';
 const chrome = 'http://127.0.0.1:9234';
-const db = new PrismaClient({ datasourceUrl: 'file:./smoke.db' });
+const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL || 'file:./smoke.db' });
 const marker = randomUUID();
 const admin = `admin-${marker}@example.test`, student = `student-${marker}@example.test`, reviewer = `reviewer-${marker}@example.test`;
 const password = randomUUID(), title = `Smoke ${marker}`;
@@ -107,8 +107,8 @@ try {
   await fill('fieldset fieldset fieldset div:nth-of-type(2) input[maxlength="120"]','Wrong answer');
   await click('Add written assignment');
   await until(() => Boolean(document.querySelector('textarea[maxlength="5000"]')));
-  await fill('textarea[maxlength="5000"]','Write a short answer');
-  await fill('fieldset:has(> textarea[maxlength="5000"], > label > textarea[maxlength="5000"]) > label > input[maxlength="120"]','Clarity');
+  await fill('fieldset:has(> legend) textarea[maxlength="5000"]','Write a short answer');
+  await fill('fieldset:has(> label > textarea[maxlength="5000"]) > label > input[maxlength="120"]','Clarity');
   await fill('fieldset input[type=date]','2020-01-01');
   for (const [index, gate, name] of [[3,'previous','Sequential'],[4,'manual','Manual']]) {
     const module = `form > fieldset:nth-of-type(${index})`;
@@ -121,9 +121,9 @@ try {
       select.dispatchEvent(new Event('change',{bubbles:true}));
     },module,gate);
     await evaluate(s => [...document.querySelector(s).children].find(e=>e.textContent==='Add lesson').click(),module);
-    await until(s => Boolean(document.querySelector(s+' textarea')),module);
+    await until(s => Boolean(document.querySelector(s+' textarea[maxlength="20000"]')),module);
     await fill(`${module} fieldset input`,`${name} lesson`);
-    await fill(`${module} textarea`,`${name} private notes`);
+    await fill(`${module} textarea[maxlength="20000"]`,`${name} private notes`);
   }
   await click('Publish'); await until(() => location.search.includes('status=saved') && Boolean(document.querySelector('#course-summary-heading')));
   const courseId = await evaluate(() => new URLSearchParams(location.search).get('course'));
@@ -166,18 +166,21 @@ try {
   await click('Update due date'); await until(() => document.querySelector('#personal-tasks aside')?.textContent.includes('Overdue'));
   await click('Complete task'); await text('Reopen task');
   assert.equal(await evaluate(() => Boolean(document.querySelector('aside[aria-label="Task reminders"]'))),false);
-  await go(course); await text('Private smoke notes');
-  await go(lessonPath(sequential)); await text('This lesson is not available yet.');
+  await go(course); await text('Lesson smoke');
+  await until(() => Boolean(document.querySelector('.learning-showcase')));
+  assert.equal(await evaluate(() => document.querySelectorAll('.lesson-tile').length), 3);
+  assert.equal(await evaluate(() => document.body.innerText.includes('Lesson completed.')), false);
+  await go(lessonPath(sequential)); await text('Sequential lesson'); await text('UPCOMING MODULE');
   assert.equal(await evaluate(() => document.body.innerText.includes('Sequential private notes')),false);
-  await go(lessonPath(manual)); await text('This lesson is not available yet.');
-  await go(course); await text('Private smoke notes');
+  await go(lessonPath(manual)); await text('Manual lesson'); await text('UPCOMING MODULE');
+  await go(lessonPath(first)); await text('Private smoke notes');
   assert.equal(await evaluate(() => innerWidth === 360 && document.documentElement.scrollWidth <= innerWidth),true);
   await evaluate(() => document.querySelector('input[name=choice]').click());
   await click('Check answer'); await text('Quiz passed');
   assert.equal(await evaluate(() => document.body.innerText.includes('Lesson complete')), false);
   await fill('textarea[name=text]','Private written answer');
   await click('Save answer'); await text('Draft saved.');
-  await go(course);
+  await go(lessonPath(first));
   assert.equal(await evaluate(() => document.querySelector('textarea[name=text]').value), 'Private written answer');
   await click('Submit assignment'); await text('Awaiting review');
   await text('Submitted late');
@@ -235,6 +238,8 @@ try {
   await text('Grade published');
   assert.equal(await evaluate(() => [...document.querySelectorAll('#notifications h3')].filter(node => node.textContent === 'Module unlocked').length),2);
   await click('Mark all as read'); await unread(0);
+  await go(course); await text('Assignment accepted');
+  assert.equal(await evaluate(() => [...document.querySelectorAll('.lesson-tile.is-complete')].length),1);
   await go(lessonPath(first)); await text('Lesson complete'); await text('Accepted');
   await go(lessonPath(sequential)); await text('Sequential private notes');
   await click('Complete lesson'); await text('Lesson complete');

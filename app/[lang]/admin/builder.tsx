@@ -24,7 +24,7 @@ export function Builder({ id, initial, lang }: {id?:string;initial?:CourseConten
       const response = await fetch(`/api/media/${id}`,{method:'POST',body:form});
       if (!response.ok) throw new Error();
       const asset: { id:string } = await response.json();
-      if (kind === 'cover') setCourse(c=>({...c,cover:asset.id}));
+      if (kind === 'cover' && !mid) setCourse(c=>({...c,cover:asset.id}));
       else updateLesson(mid,lid,{[kind]:asset.id});
     } catch { setError(true); } finally { setUploads(n=>n-1); }
   }
@@ -49,6 +49,9 @@ export function Builder({ id, initial, lang }: {id?:string;initial?:CourseConten
       {mi>0 && <button type="button" className="secondary" onClick={()=>setCourse(c=>{const modules=[...c.modules];[modules[mi-1],modules[mi]]=[modules[mi],modules[mi-1]];return {...c,modules};})}>{say('Модуль выше','Move module up')}</button>}
       {m.lessons.map((l,li)=><fieldset className="stack" key={l.id}><legend>{say('Урок','Lesson')} {li+1}</legend>
         <label>{say('Название урока','Lesson title')}<input required maxLength={120} value={l.title} onChange={e=>updateLesson(m.id,l.id,{title:e.target.value})}/></label>
+        <label>{say('Краткое описание для витрины','Short lesson description')}<textarea maxLength={500} value={l.description ?? ''} onChange={e=>updateLesson(m.id,l.id,{description:e.target.value})}/></label>
+        <label>{say('Результат после урока','Learning outcome')}<input maxLength={300} value={l.outcome ?? ''} onChange={e=>updateLesson(m.id,l.id,{outcome:e.target.value})}/></label>
+        <div className="lesson-preview-editor">{l.cover && <img src={`/api/media/${l.cover}`} width={1440} height={1024} alt=""/>}{id ? <label>{say('Обложка урока','Lesson cover')} · 1440 × 1024 px<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void upload(m.id,l.id,'cover',e.target.files?.[0])}/></label> : <small>{say('Сохраните черновик для загрузки обложки.','Save the draft to upload a cover.')}</small>}{l.cover && <button type="button" className="quiet" onClick={()=>updateLesson(m.id,l.id,{cover:undefined})}>{say('Убрать обложку','Remove cover')}</button>}</div>
         <label>{say('Конспект','Lesson notes')}<textarea maxLength={20000} value={l.body} onChange={e=>updateLesson(m.id,l.id,{body:e.target.value})}/></label>
         {li>0 && <button className="secondary" type="button" onClick={()=>{const lessons=[...m.lessons];[lessons[li-1],lessons[li]]=[lessons[li],lessons[li-1]];updateModule(m.id,{lessons});}}>{say('Урок выше','Move lesson up')}</button>}
         {id ? (['video','pdf'] as const).map(kind=><div key={kind}><label>{kind === 'video' ? 'MP4' : 'PDF'} · 16 MB<input type="file" accept={kind === 'video' ? 'video/mp4' : 'application/pdf'} onChange={e=>void upload(m.id,l.id,kind,e.target.files?.[0])}/></label>{l[kind] && <button className="quiet" type="button" onClick={()=>updateLesson(m.id,l.id,{[kind]:undefined})}>{say('Убрать файл из урока','Detach file')}</button>}</div>) : <small>{say('Сохраните черновик, чтобы загрузить файлы.','Save a draft before uploading files.')}</small>}
@@ -58,6 +61,7 @@ export function Builder({ id, initial, lang }: {id?:string;initial?:CourseConten
           <div className="row">{l.quiz.options.length<8 && <button type="button" className="secondary" onClick={()=>updateLesson(m.id,l.id,{quiz:{...l.quiz!,options:[...l.quiz!.options,''],version:crypto.randomUUID()}})}>{say('Добавить вариант','Add option')}</button>}<button type="button" className="quiet" onClick={()=>updateLesson(m.id,l.id,{quiz:undefined})}>{say('Убрать тест','Remove quiz')}</button></div></fieldset> : <button type="button" className="secondary" onClick={()=>updateLesson(m.id,l.id,{quiz:{version:crypto.randomUUID(),question:'',options:['',''],correct:[0]}})}>{say('Добавить тест','Add quiz')}</button>}
         {l.practice ? <fieldset className="stack"><legend>{say('Письменное задание','Written assignment')}</legend>
           <label>{say('Условие','Assignment instructions')}<textarea required maxLength={5000} value={l.practice.prompt} onChange={e=>updateLesson(m.id,l.id,{practice:{...l.practice!,prompt:e.target.value}})}/></label>
+          <label>{say('Эталонный ответ для ИИ и проверяющего (скрыт от ученика)','Expected answer for AI and reviewer (hidden from students)')}<textarea maxLength={5000} value={l.practice.expected ?? ''} onChange={e=>updateLesson(m.id,l.id,{practice:{...l.practice!,expected:e.target.value}})}/></label>
           {l.practice.criteria.map((criterion,i)=><label key={i}>{say('Критерий (0–2 балла)','Criterion (0–2 points)')} {i+1}<input required maxLength={120} value={criterion} onChange={e=>updateLesson(m.id,l.id,{practice:{...l.practice!,criteria:l.practice!.criteria.map((value,index)=>index===i?e.target.value:value)}})}/></label>)}
           <label>{say('Проходной балл','Passing score')}<input required type="number" min={1} max={l.practice.criteria.length*2} value={l.practice.threshold} onChange={e=>updateLesson(m.id,l.id,{practice:{...l.practice!,threshold:Number(e.target.value)}})}/></label>
           <label>{say('Учебный срок (до конца дня UTC)','Assignment due date (end of day UTC)')}<input type="date" value={l.practice.dueDate ?? ''} onChange={e=>updateLesson(m.id,l.id,{practice:{...l.practice!,dueDate:e.target.value || undefined}})}/></label>
@@ -68,6 +72,6 @@ export function Builder({ id, initial, lang }: {id?:string;initial?:CourseConten
       <button type="button" className="secondary" disabled={m.lessons.length>=40} onClick={()=>updateModule(m.id,{lessons:[...m.lessons,{id:crypto.randomUUID(),title:'',body:'',chat:false}]})}>{say('Добавить урок','Add lesson')}</button>
     </fieldset>)}
     {error && <p role="alert">{say('Файл не загружен. Проверьте формат и размер.','Upload failed. Check format and size.')}</p>}
-    <div className="row"><button type="button" className="secondary" disabled={course.modules.length>=20} onClick={()=>setCourse({...course,modules:[...course.modules,{id:crypto.randomUUID(),title:'',lessons:[]}]})}>{say('Добавить модуль','Add module')}</button><button className="secondary" disabled={uploads>0} name="action" value="draft">{say('Сохранить черновик','Save draft')}</button><button disabled={uploads>0} name="action" value="publish">{say('Опубликовать','Publish')}</button></div>
+    <div className="row"><button type="button" className="secondary" disabled={course.modules.length>=20} onClick={()=>setCourse({...course,modules:[...course.modules,{id:crypto.randomUUID(),title:'',lessons:[]}]})}>{say('Добавить модуль','Add module')}</button><button className="secondary" disabled={uploads>0} name="action" value="draft">{say('Сохранить черновик','Save draft')}</button><button className="secondary" disabled={uploads>0} name="action" value="announce">{say('Опубликовать анонс','Publish announcement')}</button><button disabled={uploads>0} name="action" value="publish">{say('Опубликовать','Publish')}</button></div>
   </form>;
 }

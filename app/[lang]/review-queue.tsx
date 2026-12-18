@@ -18,7 +18,7 @@ export async function ReviewQueue({courseId, lang, reviewerId}: {courseId:string
   return <section className="panel stack"><h2>{t(lang,'Работы на проверку','Submissions to review')}</h2>
     {!work.length && <p>{t(lang,'Нет работ на проверку.','No submissions to review.')}</p>}
     {work.map(item=>{const rubric=practiceSchema.parse(item.rubric), draft=readAiDraft(item.aiDraft,rubric.criteria.length); return <article key={item.id} className="panel stack">
-      <strong>{rubric.prompt}</strong>{isLateSubmission(rubric.dueDate,item.createdAt) && <small className="tag">{t(lang,'Сдано с опозданием','Submitted late')}</small>}<p className="preserve">{item.text}</p>
+        <strong>{rubric.prompt}</strong>{isLateSubmission(rubric.dueDate,item.createdAt) && <small className="tag">{t(lang,'Сдано с опозданием','Submitted late')}</small>}{rubric.expected && <details><summary>{t(lang,'Скрытый эталон для проверяющего','Private expected answer')}</summary><p className="preserve">{rubric.expected}</p></details>}<p className="preserve">{item.text}</p>
       {draft ? <section className="panel stack">
         <strong>{draft.source === 'mock' ? t(lang,'Тестовый черновик ИИ','Mock AI draft') : t(lang,'Черновик ИИ','AI draft')}</strong>
         <small>{t(lang,'Это не итоговая оценка. Проверьте работу и выставьте баллы вручную.','This is not a final grade. Review the work and enter scores yourself.')}</small>
