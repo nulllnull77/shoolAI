@@ -16,7 +16,22 @@
 @keyframes loading-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(340%); } }
 
 body { background: linear-gradient(180deg, #fff 0, var(--bg) 28rem); }
-.brand span { background: var(--blue); color: #081b40; }
+.site-header .brand span { display: inline; width: auto; height: auto; background: transparent; color: var(--ink); }
+.site-header { position: relative; gap: 1rem; }
+.header-menu { margin-left: auto; }
+.header-menu > summary { display: none; }
+.header-menu nav { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; }
+.header-menu nav > a, .header-menu nav button { white-space: nowrap; }
+@media (max-width: 900px) {
+  .site-header { min-height: 68px; flex-wrap: wrap; }
+  .header-menu > summary { display: flex; align-items: center; justify-content: center; gap: .35rem; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--ink); cursor: pointer; list-style: none; }
+  .header-menu > summary::-webkit-details-marker { display: none; }
+  .header-menu > nav { display: none; position: absolute; z-index: 20; top: calc(100% - 1px); right: 0; width: min(20rem, 100%); padding: .75rem; border: 1px solid var(--line); border-radius: .8rem; background: #fff; box-shadow: 0 16px 36px #173c8220; }
+  .header-menu[open] > nav { display: flex; flex-direction: column; align-items: stretch; }
+  .header-menu nav > a, .header-menu nav button { display: flex; width: 100%; justify-content: flex-start; padding: .55rem .7rem; text-align: left; text-decoration: none; }
+  .header-menu nav form { width: 100%; }
+}
+@media (min-width: 901px) { .header-menu:not([open]) > nav { display: flex; } }
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline-color: var(--blue); }
 .catalog-flow { display: grid; gap: 1.6rem; }
 .catalog-flow > .button { justify-self: start; }
